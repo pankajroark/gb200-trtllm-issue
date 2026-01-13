@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gpt-oss-bench
+  labels:
+    app: gpt-oss-bench
+spec:
+  containers:
+  - name: gpt-oss-bench
+    image: nvcr.io/nvidia/tensorrt-llm/release:1.2.0rc6
+    imagePullPolicy: IfNotPresent
+    command:
+    - /bin/bash
+    - -c
+    - |
+      # Configure DNS first
+      apt update && apt install -y vim git git-lfs curl
+
+      git clone https://github.com/pankajroark/gb200-trtllm-issue.git
+      cd gb200-trtllm-issue
+      tar -xvf synthetic_openai-gpt-oss-120b_8192_512_same_prompt.tar.gz
+
+      trtllm-bench \
+        --model openai/gpt-oss-120b \
+        throughput \
+        --tp 4 \
+        --ep 2 \
+        --extra_llm_api_options extra_llm_api_options_single_node_agg.yaml \
+        --backend pytorch \
+        --dataset synthetic_openai-gpt-oss-120b_8192_512_same_prompt.txt \
+        --warmup 1 \
+        --eos_id -1
+    resources:
+      limits:
+        memory: 384Gi
+        nvidia.com/gpu: 4
+      requests:
+        cpu: "16"
+        memory: 128Gi
+        nvidia.com/gpu: 4
+    volumeMounts:
+    - mountPath: /workspace
+      name: shared-storage
+    - mountPath: /root/.cache/huggingface
+      name: huggingface-cache
+    - mountPath: /node-storage
+      name: node-storage
+    - mountPath: /dev/shm
+      name: shm
+  nodeSelector:
+    kubernetes.io/hostname: b200-node-001-21ca1c623294
+  restartPolicy: Always
+  tolerations:
+  - effect: NoSchedule
+    key: nvidia.com/gpu
+    operator: Exists
+  volumes:
+  - name: shared-storage
+    hostPath:
+      path: /mnt/nvme/cluster-model-performance/pankaj
+      type: DirectoryOrCreate
+  - name: huggingface-cache
+    hostPath:
+      path: /mnt/nvme/cluster-model-performance/huggingface
+      type: DirectoryOrCreate
+  - name: node-storage
+    hostPath:
+      path: /mnt/nvme/model-performance/pankaj
+      type: DirectoryOrCreate
+  - name: shm
+    emptyDir:
+      medium: Memory
+      sizeLimit: 8Gi
