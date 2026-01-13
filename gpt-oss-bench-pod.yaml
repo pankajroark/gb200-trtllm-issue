@@ -13,7 +13,6 @@ spec:
     - /bin/bash
     - -c
     - |
-      # Configure DNS first
       apt update && apt install -y vim git git-lfs curl
 
       git clone https://github.com/pankajroark/gb200-trtllm-issue.git
